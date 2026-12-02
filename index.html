@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Screenshot Composer untuk Google Play</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23E8F5F0'/%3E%3Cstop offset='1' stop-color='%230A5C4A'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Crect x='20' y='10' width='24' height='44' rx='6' fill='%23fff' stroke='%230B1F1A' stroke-width='4'/%3E%3Cpath d='M27 32l4 4 7-8' fill='none' stroke='%230A5C4A' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Poppins:wght@400;700&family=Plus+Jakarta+Sans:wght@400;700&display=swap">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #f1f3f6; min-height: 100vh; padding: 24px; color: #111; }
+  .wrap { display: flex; gap: 24px; align-items: flex-start; }
+  .panel { width: 330px; flex-shrink: 0; background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .preview { display: flex; align-items: center; justify-content: center; background: #e8eaed; border-radius: 12px; min-height: 560px; padding: 24px; }
+  .preview.drop { outline: 3px dashed #2563eb; outline-offset: -8px; }
+  h1 { font-size: 18px; font-weight: 600; }
+  .subtitle-tool { font-size: 12px; color: #5b6168; line-height: 1.4; }
+  label { font-size: 12px; color: #4b5057; display: block; margin-bottom: 4px; }
+  input[type=text], textarea, select { width: 100%; border: 1px solid #d5d8dc; border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 13px; outline: none; background: #fff; }
+  textarea { resize: vertical; min-height: 54px; }
+  input:focus, textarea:focus, select:focus { border-color: #2563eb; }
+  input[type=color] { width: 100%; height: 34px; border: 1px solid #d5d8dc; border-radius: 6px; padding: 2px; cursor: pointer; background: #fff; }
+  input[type=range] { width: 100%; accent-color: #2563eb; }
+  input[type=file] { font-size: 12px; width: 100%; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .field { display: flex; flex-direction: column; }
+  .section-label { font-size: 11px; font-weight: 600; color: #6b7178; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; border-top: 1px solid #f0f0f0; padding-top: 10px; }
+  .btn { background: #fff; color: #1f2937; border: 1px solid #d5d8dc; border-radius: 8px; padding: 8px 10px; font-size: 13px; cursor: pointer; }
+  .btn:hover:not(:disabled) { background: #f3f4f6; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.primary { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: 500; padding: 11px; font-size: 14px; width: 100%; }
+  .btn.primary:hover:not(:disabled) { background: #1d4ed8; }
+  .btn.small { padding: 4px 8px; font-size: 12px; }
+  .btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  canvas#c { border-radius: 10px; box-shadow: 0 8px 32px rgba(0,0,0,0.18); display: block; cursor: default; touch-action: none; }
+  canvas#c.grab { cursor: grab; }
+  canvas#c.grabbing { cursor: grabbing; }
+  .slider-label { display: flex; justify-content: space-between; align-items: center; }
+  .slider-label span { font-size: 12px; color: #4b5057; }
+  .slider-label .val { color: #2563eb; font-weight: 500; }
+  .check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .check-row input { width: 16px; height: 16px; accent-color: #2563eb; }
+  .check-row label { margin: 0; font-size: 13px; color: #111; }
+  .filerow { display: flex; align-items: center; gap: 6px; }
+  .filerow .name { font-size: 12px; color: #5b6168; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .hint { font-size: 11px; color: #6b7178; line-height: 1.4; }
+  .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sw { width: 38px; height: 26px; border-radius: 6px; border: 1px solid #d5d8dc; cursor: pointer; padding: 0; }
+  .sw:focus-visible, .thumb:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+  .strip-wrap { background: #fff; border: 1px solid #e0e0e0; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .strip { display: flex; gap: 10px; overflow-x: auto; padding: 4px; align-items: flex-end; }
+  .thumb { border: 2px solid transparent; border-radius: 8px; background: none; padding: 2px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: #5b6168; }
+  .thumb.active { border-color: #2563eb; color: #2563eb; font-weight: 600; }
+  .thumb canvas { border-radius: 4px; display: block; box-shadow: 0 1px 4px rgba(0,0,0,0.2); }
+  .checks { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .checks li { font-size: 12px; line-height: 1.4; display: flex; gap: 8px; align-items: flex-start; }
+  .checks li::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; background: #16a34a; }
+  .checks li.warn::before { background: #d97706; }
+  .checks li.err::before { background: #dc2626; }
+  .status { font-size: 12px; color: #4b5057; min-height: 16px; line-height: 1.4; }
+  @media (max-width: 800px) {
+    .wrap { flex-direction: column; }
+    .panel { width: 100%; position: static; max-height: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="panel">
+    <h1>Screenshot Composer</h1>
+    <p class="subtitle-tool">Buat set gambar store listing untuk Google Play Console, lalu export sebagai PNG atau ZIP.</p>
+
+    <div class="section-label">Output</div>
+    <div class="row2">
+      <div class="field"><label for="preset">Ukuran</label>
+        <select id="preset">
+          <option value="phone">Phone 1080×1920</option>
+          <option value="tab7">Tablet 7" 1200×1920</option>
+          <option value="tab10">Tablet 10" 1920×1200</option>
+          <option value="feature">Feature graphic 1024×500</option>
+        </select>
+      </div>
+      <div class="field"><label for="format">Format</label>
+        <select id="format"><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
+      </div>
+    </div>
+
+    <div class="section-label">Teks (slide aktif)</div>
+    <div class="field"><label for="title">Title</label><textarea id="title" rows="2"></textarea></div>
+    <div class="field"><label for="subtitle">Subtitle</label><input type="text" id="subtitle"></div>
+    <div class="row2">
+      <div class="field"><label for="textPos">Posisi teks</label>
+        <select id="textPos"><option value="top">Atas</option><option value="bottom">Bawah</option></select>
+      </div>
+      <div class="field"><label for="align">Rata teks</label>
+        <select id="align"><option value="center">Tengah</option><option value="left">Kiri</option></select>
+      </div>
+    </div>
+    <div class="field"><label for="font">Font (semua slide)</label>
+      <select id="font">
+        <option value="inter">Inter</option>
+        <option value="poppins">Poppins</option>
+        <option value="jakarta">Plus Jakarta Sans</option>
+        <option value="system">System UI</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="slider-label"><span>Ukuran title</span><span class="val" id="titleSizeVal"></span></div>
+      <input type="range" id="titleSize" min="20" max="80" step="1">
+    </div>
+    <div class="field">
+      <div class="slider-label"><span>Ukuran subtitle</span><span class="val" id="subtitleSizeVal"></span></div>
+      <input type="range" id="subtitleSize" min="12" max="48" step="1">
+    </div>
+    <p class="hint">Posisi teks dan rata teks berlaku untuk layout portrait. Ukuran landscape memakai teks di kiri.</p>
+
+    <div class="section-label">Warna</div>
+    <div class="swatches" id="swatches" aria-label="Preset warna"></div>
+    <div class="row2">
+      <div class="field"><label for="colorA">Color A (atas)</label><input type="color" id="colorA"></div>
+      <div class="field"><label for="colorB">Color B (bawah)</label><input type="color" id="colorB"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="titleColor">Title color</label><input type="color" id="titleColor"></div>
+      <div class="field"><label for="subtitleColor">Subtitle color</label><input type="color" id="subtitleColor"></div>
+    </div>
+    <button class="btn small" id="applyStyleAll" type="button">Samakan style ke semua slide</button>
+
+    <div class="section-label">Gambar</div>
+    <div class="field">
+      <label for="bgImg">Background image (opsional)</label>
+      <div class="filerow"><input type="file" id="bgImg" accept="image/*"><button class="btn small" id="bgClear" type="button" aria-label="Hapus background image">Hapus</button></div>
+      <span class="name hint" id="bgName"></span>
+    </div>
+    <div class="field">
+      <label for="phoneImg">Screenshot aplikasi</label>
+      <div class="filerow"><input type="file" id="phoneImg" accept="image/*"><button class="btn small" id="phoneClear" type="button" aria-label="Hapus screenshot">Hapus</button></div>
+      <span class="name hint" id="phoneName"></span>
+    </div>
+    <p class="hint">Tips: paste (Ctrl/Cmd+V) atau drag and drop gambar ke area preview. Geser screenshot langsung di canvas untuk mengatur posisi.</p>
+
+    <div class="section-label">Layout screenshot</div>
+    <div class="field">
+      <div class="slider-label"><span>Skala</span><span class="val" id="imgScaleVal"></span></div>
+      <input type="range" id="imgScale" min="0.3" max="2" step="0.05">
+    </div>
+    <div class="field">
+      <div class="slider-label"><span>Geser vertikal</span><span class="val" id="imgOffYVal"></span></div>
+      <input type="range" id="imgOffY" min="-60" max="60" step="0.5">
+    </div>
+    <div class="field">
+      <div class="slider-label"><span>Geser horizontal</span><span class="val" id="imgOffXVal"></span></div>
+      <input type="range" id="imgOffX" min="-60" max="60" step="0.5">
+    </div>
+    <div class="field">
+      <div class="slider-label"><span>Sudut membulat</span><span class="val" id="radiusVal"></span></div>
+      <input type="range" id="radius" min="0" max="14" step="0.5">
+    </div>
+    <div class="row2">
+      <div class="check-row"><input type="checkbox" id="frame"><label for="frame">Bezel perangkat</label></div>
+      <div class="field"><label for="bezel">Warna bezel</label><input type="color" id="bezel"></div>
+    </div>
+
+    <div class="section-label">Status bar dan system bar</div>
+    <div class="check-row"><input type="checkbox" id="showStatus"><label for="showStatus">Tampilkan status bar (atas)</label></div>
+    <div class="field">
+      <div class="slider-label"><span>Tinggi area yang dihapus</span><span class="val" id="statusHVal"></span></div>
+      <input type="range" id="statusH" min="0" max="10" step="0.1">
+    </div>
+    <div class="check-row"><input type="checkbox" id="showNav"><label for="showNav">Tampilkan bottom system bar</label></div>
+    <div class="field">
+      <div class="slider-label"><span>Tinggi area yang dihapus</span><span class="val" id="navHVal"></span></div>
+      <input type="range" id="navH" min="0" max="10" step="0.1">
+    </div>
+    <p class="hint">Kalau dimatikan, hanya ikonnya (jam, sinyal, baterai, tombol navigasi) yang dihapus. Bezel, lubang kamera, dan konten app tetap. Atur tinggi area supaya hanya mencakup baris ikon, jangan sampai menyentuh judul app.</p>
+
+    <div class="section-label">Cek aturan Play Console</div>
+    <ul class="checks" id="checks"></ul>
+
+    <div class="section-label">Export</div>
+    <button class="btn primary" id="exportOne" type="button">Export slide ini</button>
+    <button class="btn primary" id="exportZip" type="button">Export ZIP (ukuran terpilih)</button>
+    <button class="btn" id="exportAll" type="button">ZIP semua ukuran</button>
+    <p class="status" id="status" role="status"></p>
+  </div>
+
+  <div class="main">
+    <div class="preview" id="preview"><canvas id="c" aria-label="Preview slide"></canvas></div>
+    <div class="strip-wrap">
+      <div class="btnrow">
+        <button class="btn" id="addSlide" type="button">Tambah slide</button>
+        <button class="btn" id="dupSlide" type="button">Duplikat</button>
+        <button class="btn" id="moveL" type="button" aria-label="Geser slide ke kiri">←</button>
+        <button class="btn" id="moveR" type="button" aria-label="Geser slide ke kanan">→</button>
+        <button class="btn" id="delSlide" type="button">Hapus slide</button>
+      </div>
+      <div class="strip" id="strip"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+// ---------- Konfigurasi ----------
+const PRESETS = {
+  phone:   { label: 'phone',   w: 1080, h: 1920, ref: 540, land: false, multi: true  },
+  tab7:    { label: 'tablet7', w: 1200, h: 1920, ref: 600, land: false, multi: true  },
+  tab10:   { label: 'tablet10', w: 1920, h: 1200, ref: 960, land: true,  multi: true  },
+  feature: { label: 'feature', w: 1024, h: 500,  ref: 512, land: true,  multi: false }
+};
+const FONTS = { inter: 'Inter', poppins: 'Poppins', jakarta: '"Plus Jakarta Sans"', system: 'system-ui' };
+const PALETTES = [
+  { name: 'Mint',      colorA: '#E8F5F0', colorB: '#0A5C4A', titleColor: '#111111', subtitleColor: '#333333' },
+  { name: 'Teal gelap', colorA: '#0F7A62', colorB: '#063D31', titleColor: '#FFFFFF', subtitleColor: '#D5EBE4' },
+  { name: 'Ocean',     colorA: '#E6F0FF', colorB: '#1F3FA8', titleColor: '#0F1B3D', subtitleColor: '#2A3B66' },
+  { name: 'Sunset',    colorA: '#FFF1E6', colorB: '#C2410C', titleColor: '#2B1204', subtitleColor: '#4A2A14' },
+  { name: 'Slate',     colorA: '#F1F3F6', colorB: '#1E293B', titleColor: '#0F172A', subtitleColor: '#334155' }
+];
+const MAX_BYTES = 8 * 1024 * 1024;
+const STORE_KEY = 'ssc-v2';
+
+// ---------- State ----------
+const newSlide = (o = {}) => ({
+  title: 'Never Miss a Follow-Up',
+  subtitle: 'Smart reminders for every application stage',
+  colorA: '#E8F5F0', colorB: '#0A5C4A', titleColor: '#111111', subtitleColor: '#333333',
+  textPos: 'top', align: 'center', titleSize: 38, subtitleSize: 20,
+  scale: 1, offX: 0, offY: 0, radius: 10, frame: true, bezel: '#0B1F1A',
+  showStatus: true, showNav: true, statusH: 3, navH: 4,
+  bgImg: null, phoneImg: null, bgName: '', phoneName: '',
+  ...o
+});
+const state = { slides: [newSlide()], cur: 0, preset: 'phone', format: 'png', font: 'inter' };
+
+const $ = id => document.getElementById(id);
+const cur = () => state.slides[state.cur];
+const preset = () => PRESETS[state.preset];
+
+function loadSaved() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (!raw || !Array.isArray(raw.slides) || !raw.slides.length) return;
+    state.slides = raw.slides.slice(0, 8).map(s => newSlide({ ...s, bgImg: null, phoneImg: null, bgName: '', phoneName: '' }));
+    state.cur = Math.min(raw.cur || 0, state.slides.length - 1);
+    if (PRESETS[raw.preset]) state.preset = raw.preset;
+    if (raw.format === 'jpeg' || raw.format === 'png') state.format = raw.format;
+    if (FONTS[raw.font]) state.font = raw.font;
+  } catch (e) { /* abaikan data rusak */ }
+}
+function save() {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      slides: state.slides.map(({ bgImg, phoneImg, bgName, phoneName, ...rest }) => rest),
+      cur: state.cur, preset: state.preset, format: state.format, font: state.font
+    }));
+  } catch (e) { /* storage penuh atau diblokir */ }
+}
+
+// ---------- Helper gambar dan warna ----------
+const hex2rgb = h => { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)); };
+const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// Menghapus ikon (jam, sinyal, baterai, tombol navigasi) pada satu pita tinggi gambar.
+// Hanya piksel ikon yang ditimpa warna background pita. Bezel, kamera, dan konten app dibiarkan.
+const patchCache = new WeakMap();
+function iconPatch(img, y0, y1) {
+  const W = img.width, h = Math.max(1, y1 - y0);
+  let cache = patchCache.get(img);
+  if (!cache) { cache = new Map(); patchCache.set(img, cache); }
+  const key = y0 + '-' + y1;
+  if (cache.has(key)) return cache.get(key);
+
+  const c = document.createElement('canvas');
+  c.width = W; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, y0, W, h, 0, 0, W, h);
+  const d = x.getImageData(0, 0, W, h).data;
+
+  // warna background pita = warna dominan (bucket 8 level per channel)
+  const buckets = new Map();
+  let top = null;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 200) continue;
+    const k = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+    let b = buckets.get(k);
+    if (!b) { b = [0, 0, 0, 0]; buckets.set(k, b); }
+    b[0] += d[i]; b[1] += d[i + 1]; b[2] += d[i + 2]; b[3]++;
+    if (!top || b[3] > top[3]) top = b;
+  }
+  const out = x.createImageData(W, h);
+  if (top) {
+    const bg = [top[0] / top[3], top[1] / top[3], top[2] / top[3]];
+    const N = W * h;
+    const dist = p => { const i = p * 4; return Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]); };
+    const fg = new Uint8Array(N);
+    for (let p = 0; p < N; p++) fg[p] = d[p * 4 + 3] > 128 && dist(p) > 40 ? 1 : 0;
+
+    const seen = new Uint8Array(N), erase = new Uint8Array(N), prot = new Uint8Array(N);
+    const q = new Int32Array(N);
+    for (let s0 = 0; s0 < N; s0++) {
+      if (!fg[s0] || seen[s0]) continue;
+      let head = 0, tail = 0, minx = W, maxx = 0, miny = h, maxy = 0;
+      q[tail++] = s0; seen[s0] = 1;
+      while (head < tail) {
+        const p = q[head++], px = p % W, py = (p - px) / W;
+        if (px < minx) minx = px; if (px > maxx) maxx = px;
+        if (py < miny) miny = py; if (py > maxy) maxy = py;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = px + dx, ny = py + dy;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= h) continue;
+          const np = ny * W + nx;
+          if (fg[np] && !seen[np]) { seen[np] = 1; q[tail++] = np; }
+        }
+      }
+      const bw = maxx - minx + 1, bh = maxy - miny + 1, n = tail;
+      const side = minx === 0 || maxx === W - 1;                                   // bezel di tepi gambar
+      const solid = Math.min(bw, bh) > 0.035 * W && n / (bw * bh) > 0.6;           // lubang kamera
+      const big = bw > 0.25 * W || bh > 0.07 * W;                                   // bentuk besar
+      const vline = bh > 5 * bw && bh > 0.03 * W;                                   // garis frame vertikal
+      const keep = side || solid || big || vline;
+      for (let i = 0; i < n; i++) (keep ? prot : erase)[q[i]] = 1;
+    }
+    // perluas 3 piksel (ke area yang sudah sewarna background) supaya tepi anti-alias tidak bocor
+    for (let it = 0; it < 3; it++) {
+      const add = [];
+      for (let p = 0; p < N; p++) {
+        if (erase[p] || prot[p] || d[p * 4 + 3] <= 128) continue;
+        const px = p % W, py = (p - px) / W;
+        let hit = false;
+        for (let dy = -1; dy <= 1 && !hit; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = px + dx, ny = py + dy;
+          if (nx >= 0 && ny >= 0 && nx < W && ny < h && erase[ny * W + nx]) { hit = true; break; }
+        }
+        if (hit) add.push(p);
+      }
+      add.forEach(p => { erase[p] = 1; });
+    }
+    for (let p = 0; p < N; p++) {
+      if (!erase[p]) continue;
+      const i = p * 4;
+      out.data[i] = bg[0]; out.data[i + 1] = bg[1]; out.data[i + 2] = bg[2]; out.data[i + 3] = 255;
+    }
+  }
+  x.putImageData(out, 0, 0);
+  cache.set(key, c);
+  return c;
+}
+
+function drawCover(ctx, img, W, H) {
+  const k = Math.max(W / img.width, H / img.height);
+  const w = img.width * k, h = img.height * k;
+  ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+}
+
+function wrapLines(ctx, text, maxW) {
+  const out = [];
+  String(text || '').split('\n').forEach(par => {
+    const words = par.split(' ').filter(Boolean);
+    if (!words.length) return;
+    let line = '';
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && line) { out.push(line); line = w; }
+      else line = test;
+    }
+    out.push(line);
+  });
+  return out;
+}
+
+const fontStack = () => `${FONTS[state.font]}, system-ui, sans-serif`;
+
+// ---------- Layout dan render ----------
+function layoutOf(ctx, s, W, H, P) {
+  const u = W / P.ref, land = P.land;
+  const fam = fontStack();
+  const tsz = s.titleSize || 38, ssz = s.subtitleSize || 20;
+  const tLH = tsz * 46 / 38 * u, sLH = ssz * 28 / 20 * u;
+  const tf = `700 ${tsz * u}px ${fam}`, sf = `400 ${ssz * u}px ${fam}`;
+  const maxW = land ? W * 0.46 : W * 0.85;
+  ctx.font = tf; const tl = wrapLines(ctx, s.title, maxW);
+  ctx.font = sf; const sl = wrapLines(ctx, s.subtitle, maxW);
+  const tH = tl.length * tLH, sH = sl.length * sLH;
+  const gap = tl.length && sl.length ? 12 * u : 0;
+  const blockH = tH + gap + sH;
+  const left = land || s.align === 'left';
+  const x = land ? W * 0.07 : (left ? W * 0.075 : W / 2);
+  let y;
+  if (land) y = (H - blockH) / 2;
+  else if (s.textPos === 'bottom') y = H * 0.93 - blockH;
+  else y = H * 0.09;
+  return { u, land, left, x, y, tf, sf, tl, sl, tH, gap, blockH, maxW, tLH, sLH };
+}
+
+function drawSlide(ctx, s, W, H, P) {
+  ctx.save();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  if (s.bgImg) {
+    drawCover(ctx, s.bgImg, W, H);
+  } else {
+    const g = P.land ? ctx.createLinearGradient(0, 0, W, 0) : ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, s.colorA);
+    if (P.land) g.addColorStop(0.35, s.colorA);
+    g.addColorStop(1, s.colorB);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  const L = layoutOf(ctx, s, W, H, P);
+  const u = L.u;
+  ctx.textAlign = L.left ? 'left' : 'center';
+  ctx.textBaseline = 'middle';
+  let y = L.y;
+  ctx.fillStyle = s.titleColor; ctx.font = L.tf;
+  L.tl.forEach((l, i) => ctx.fillText(l, L.x, y + i * L.tLH + L.tLH / 2));
+  y += L.tH + L.gap;
+  ctx.fillStyle = s.subtitleColor; ctx.font = L.sf;
+  L.sl.forEach((l, i) => ctx.fillText(l, L.x, y + i * L.sLH + L.sLH / 2));
+
+  const img = s.phoneImg;
+  if (img) {
+    const aspect = img.height / img.width;
+    let iw, ix, iy;
+    if (!P.land) {
+      let base = W * 0.72;
+      let baseY;
+      if (s.textPos === 'bottom') {
+        // layar penuh harus muat di atas blok teks
+        const avail = L.y - H * 0.03 - H * 0.07;
+        const f = s.frame ? (0.956 * aspect + 0.044) : aspect;
+        base = Math.min(base, avail / f);
+        baseY = H * 0.07;
+      } else {
+        baseY = Math.max(H * 0.26, L.y + L.blockH + H * 0.035);
+      }
+      iw = base * s.scale;
+      ix = (W - iw) / 2 + s.offX * W;
+      iy = baseY + s.offY * H;
+    } else {
+      iw = W * 0.34 * s.scale;
+      ix = W * 0.72 - iw / 2 + s.offX * W;
+      iy = H * 0.12 + s.offY * H;
+    }
+    const bz = s.frame ? iw * 0.022 : 0;
+    const r = (s.radius / 100) * iw;
+    const sw = iw - 2 * bz, sh = sw * aspect, th = sh + 2 * bz;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.25)';
+    ctx.shadowBlur = 28 * u;
+    ctx.shadowOffsetY = 10 * u;
+    ctx.fillStyle = s.frame ? s.bezel : '#ffffff';
+    roundRectPath(ctx, ix, iy, iw, th, r + bz);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    roundRectPath(ctx, ix + bz, iy + bz, sw, sh, r);
+    ctx.clip();
+    ctx.drawImage(img, ix + bz, iy + bz, sw, sh);
+    // hapus ikon status bar / bottom bar saja, tinggi screenshot tetap
+    const k = sh / img.height;
+    if (!s.showStatus) {
+      const y1 = Math.round(img.height * s.statusH / 100);
+      if (y1 > 0) ctx.drawImage(iconPatch(img, 0, y1), ix + bz, iy + bz, sw, y1 * k);
+    }
+    if (!s.showNav) {
+      const y0 = img.height - Math.round(img.height * s.navH / 100);
+      if (y0 < img.height) ctx.drawImage(iconPatch(img, y0, img.height), ix + bz, iy + bz + y0 * k, sw, (img.height - y0) * k);
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// ---------- Preview ----------
+const canvas = $('c');
+const pctx = canvas.getContext('2d', { alpha: false });
+let raf = 0;
+function refresh() {
+  if (raf) return;
+  raf = requestAnimationFrame(() => { raf = 0; renderAll(); });
+}
+
+function previewSize() {
+  const P = preset();
+  const box = $('preview');
+  const maxW = Math.max(200, box.clientWidth - 48);
+  const maxH = Math.max(320, Math.min(window.innerHeight - 260, 720));
+  const k = Math.min(maxW / P.w, maxH / P.h);
+  return { k, cssW: Math.round(P.w * k), cssH: Math.round(P.h * k) };
+}
+
+function renderAll() {
+  const P = preset();
+  const { cssW, cssH } = previewSize();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.style.width = cssW + 'px';
+  canvas.style.height = cssH + 'px';
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  drawSlide(pctx, cur(), canvas.width, canvas.height, P);
+  canvas.classList.toggle('grab', !!cur().phoneImg && !dragging);
+  renderStrip();
+  renderChecks();
+  save();
+}
+
+function renderStrip() {
+  const P = preset();
+  const strip = $('strip');
+  strip.textContent = '';
+  const th = 110, tw = Math.round(P.w * th / P.h);
+  state.slides.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'thumb' + (i === state.cur ? ' active' : '');
+    b.setAttribute('aria-label', 'Slide ' + (i + 1));
+    const c = document.createElement('canvas');
+    c.width = tw; c.height = th;
+    drawSlide(c.getContext('2d', { alpha: false }), s, tw, th, P);
+    const t = document.createElement('span');
+    t.textContent = String(i + 1);
+    b.append(c, t);
+    b.addEventListener('click', () => { state.cur = i; pushToUI(); refresh(); });
+    strip.appendChild(b);
+  });
+  $('addSlide').disabled = !P.multi || state.slides.length >= 8;
+  $('dupSlide').disabled = !P.multi || state.slides.length >= 8;
+  $('delSlide').disabled = state.slides.length <= 1;
+  $('moveL').disabled = state.cur === 0;
+  $('moveR').disabled = state.cur === state.slides.length - 1;
+}
+
+// ---------- Validasi ----------
+const measure = document.createElement('canvas').getContext('2d');
+function renderChecks() {
+  const P = preset();
+  const list = [];
+  const add = (level, text) => list.push({ level, text });
+
+  if (P.multi) {
+    const n = state.slides.length;
+    if (n < 2) add('err', `Baru ${n} slide. Play Console butuh minimal 2 screenshot untuk dipublish.`);
+    else if (n > 8) add('err', `${n} slide. Maksimal 8 screenshot per jenis perangkat.`);
+    else add('ok', `${n} slide (batas 2 sampai 8).`);
+  } else {
+    add('ok', 'Feature graphic memakai slide aktif (1 gambar).');
+  }
+
+  const longSide = Math.max(P.w, P.h), shortSide = Math.min(P.w, P.h);
+  if (P.multi) {
+    if (shortSide < 320 || longSide > 3840) add('err', 'Sisi gambar harus antara 320 dan 3840 px.');
+    else if (longSide > shortSide * 2) add('err', 'Sisi terpanjang tidak boleh lebih dari 2 kali sisi terpendek.');
+    else add('ok', `${P.w}×${P.h} px, rasio ${(longSide / shortSide).toFixed(2)}:1 (aman).`);
+  } else {
+    add(P.w === 1024 && P.h === 500 ? 'ok' : 'err', 'Feature graphic harus tepat 1024×500 px.');
+  }
+
+  add('ok', state.format === 'png' ? 'PNG dirender di atas dasar putih tanpa transparansi.' : 'JPEG tanpa transparansi.');
+
+  const targets = P.multi ? state.slides.map((s, i) => [s, i]) : [[cur(), state.cur]];
+  targets.forEach(([s, i]) => { if (!s.phoneImg) add('warn', `Slide ${i + 1} belum ada screenshot.`); });
+
+  const bad = [];
+  targets.forEach(([s, i]) => {
+    if (s.bgImg) return;
+    const L = layoutOf(measure, s, P.w, P.h, P);
+    const A = hex2rgb(s.colorA), B = hex2rgb(s.colorB);
+    let t0, t1;
+    if (P.land) {
+      const right = L.x + Math.max(0, ...L.tl.concat(L.sl).map((l, k) => { measure.font = k < L.tl.length ? L.tf : L.sf; return measure.measureText(l).width; }));
+      t0 = 0; t1 = clamp((right / P.w - 0.35) / 0.65, 0, 1);
+    } else {
+      t0 = L.y / P.h; t1 = (L.y + L.blockH) / P.h;
+    }
+    const worst = (fg) => Math.min(contrast(hex2rgb(fg), mix(A, B, clamp(t0, 0, 1))), contrast(hex2rgb(fg), mix(A, B, clamp(t1, 0, 1))));
+    const ct = worst(s.titleColor), cs = worst(s.subtitleColor);
+    if (ct < 4.5 || cs < 4.5) bad.push(`Slide ${i + 1} (${Math.min(ct, cs).toFixed(1)}:1)`);
+  });
+  if (bad.length) add('warn', 'Kontras teks rendah di ' + bad.join(', ') + '. Targetnya 4.5:1.');
+  else add('ok', 'Kontras teks terhadap background aman (4.5:1 atau lebih).');
+
+  const ul = $('checks');
+  ul.textContent = '';
+  list.forEach(it => {
+    const li = document.createElement('li');
+    if (it.level !== 'ok') li.className = it.level;
+    li.textContent = it.text;
+    ul.appendChild(li);
+  });
+}
+
+// ---------- Binding form ----------
+const FIELDS = [
+  ['title', 'title', 'v'], ['subtitle', 'subtitle', 'v'],
+  ['colorA', 'colorA', 'v'], ['colorB', 'colorB', 'v'],
+  ['titleColor', 'titleColor', 'v'], ['subtitleColor', 'subtitleColor', 'v'],
+  ['textPos', 'textPos', 'v'], ['align', 'align', 'v'],
+  ['titleSize', 'titleSize', 'n'], ['subtitleSize', 'subtitleSize', 'n'],
+  ['imgScale', 'scale', 'n'], ['imgOffX', 'offX', 'p'], ['imgOffY', 'offY', 'p'],
+  ['radius', 'radius', 'n'], ['frame', 'frame', 'c'], ['bezel', 'bezel', 'v'],
+  ['showStatus', 'showStatus', 'c'], ['showNav', 'showNav', 'c'],
+  ['statusH', 'statusH', 'n'], ['navH', 'navH', 'n']
+];
+
+function updateLabels() {
+  const s = cur();
+  $('titleSizeVal').textContent = s.titleSize + ' px';
+  $('subtitleSizeVal').textContent = s.subtitleSize + ' px';
+  $('imgScaleVal').textContent = s.scale.toFixed(2);
+  $('imgOffYVal').textContent = (s.offY * 100).toFixed(1) + ' %';
+  $('imgOffXVal').textContent = (s.offX * 100).toFixed(1) + ' %';
+  $('radiusVal').textContent = s.radius.toFixed(1) + ' %';
+  $('statusHVal').textContent = s.statusH.toFixed(1) + ' %';
+  $('navHVal').textContent = s.navH.toFixed(1) + ' %';
+  $('statusH').disabled = s.showStatus;
+  $('navH').disabled = s.showNav;
+  $('bgName').textContent = s.bgName ? 'Background: ' + s.bgName : '';
+  $('phoneName').textContent = s.phoneName ? 'Screenshot: ' + s.phoneName : '';
+}
+
+function pushToUI() {
+  const s = cur();
+  for (const [id, key, kind] of FIELDS) {
+    const el = $(id);
+    if (kind === 'c') el.checked = !!s[key];
+    else if (kind === 'p') el.value = s[key] * 100;
+    else el.value = s[key];
+  }
+  $('preset').value = state.preset;
+  $('format').value = state.format;
+  $('font').value = state.font;
+  updateLabels();
+}
+
+function bindForm() {
+  for (const [id, key, kind] of FIELDS) {
+    $(id).addEventListener('input', e => {
+      const s = cur(), el = e.target;
+      s[key] = kind === 'c' ? el.checked : kind === 'n' ? parseFloat(el.value) : kind === 'p' ? parseFloat(el.value) / 100 : el.value;
+      updateLabels();
+      refresh();
+    });
+  }
+  $('preset').addEventListener('change', e => { state.preset = e.target.value; refresh(); });
+  $('format').addEventListener('change', e => { state.format = e.target.value; refresh(); });
+  $('font').addEventListener('change', e => { state.font = e.target.value; ensureFonts().then(refresh); refresh(); });
+
+  const sw = $('swatches');
+  PALETTES.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sw'; b.title = p.name; b.setAttribute('aria-label', 'Palet ' + p.name);
+    b.style.background = `linear-gradient(180deg, ${p.colorA}, ${p.colorB})`;
+    b.addEventListener('click', () => { Object.assign(cur(), { colorA: p.colorA, colorB: p.colorB, titleColor: p.titleColor, subtitleColor: p.subtitleColor }); pushToUI(); refresh(); });
+    sw.appendChild(b);
+  });
+
+  $('applyStyleAll').addEventListener('click', () => {
+    const c = cur();
+    state.slides.forEach(s => Object.assign(s, { colorA: c.colorA, colorB: c.colorB, titleColor: c.titleColor, subtitleColor: c.subtitleColor, titleSize: c.titleSize, subtitleSize: c.subtitleSize, frame: c.frame, bezel: c.bezel, radius: c.radius, showStatus: c.showStatus, showNav: c.showNav, statusH: c.statusH, navH: c.navH }));
+    pushToUI(); refresh(); setStatus('Warna, ukuran teks, frame, dan pengaturan status bar disamakan ke semua slide.');
+  });
+
+  $('bgImg').addEventListener('change', e => { if (e.target.files[0]) setImage('bg', e.target.files[0]); e.target.value = ''; });
+  $('phoneImg').addEventListener('change', e => { if (e.target.files[0]) setImage('phone', e.target.files[0]); e.target.value = ''; });
+  $('bgClear').addEventListener('click', () => { const s = cur(); s.bgImg = null; s.bgName = ''; updateLabels(); refresh(); });
+  $('phoneClear').addEventListener('click', () => { const s = cur(); s.phoneImg = null; s.phoneName = ''; updateLabels(); refresh(); });
+
+  $('addSlide').addEventListener('click', () => {
+    if (state.slides.length >= 8) return;
+    const c = cur();
+    state.slides.splice(state.cur + 1, 0, newSlide({
+      title: 'Judul baru', subtitle: 'Subjudul baru',
+      colorA: c.colorA, colorB: c.colorB, titleColor: c.titleColor, subtitleColor: c.subtitleColor,
+      textPos: c.textPos, align: c.align, titleSize: c.titleSize, subtitleSize: c.subtitleSize, frame: c.frame, bezel: c.bezel, radius: c.radius, scale: c.scale,
+      showStatus: c.showStatus, showNav: c.showNav, statusH: c.statusH, navH: c.navH
+    }));
+    state.cur++; pushToUI(); refresh();
+  });
+  $('dupSlide').addEventListener('click', () => {
+    if (state.slides.length >= 8) return;
+    state.slides.splice(state.cur + 1, 0, { ...cur() });
+    state.cur++; pushToUI(); refresh();
+  });
+  $('delSlide').addEventListener('click', () => {
+    if (state.slides.length <= 1) return;
+    state.slides.splice(state.cur, 1);
+    state.cur = Math.min(state.cur, state.slides.length - 1);
+    pushToUI(); refresh();
+  });
+  const move = d => {
+    const j = state.cur + d;
+    if (j < 0 || j >= state.slides.length) return;
+    [state.slides[state.cur], state.slides[j]] = [state.slides[j], state.slides[state.cur]];
+    state.cur = j; pushToUI(); refresh();
+  };
+  $('moveL').addEventListener('click', () => move(-1));
+  $('moveR').addEventListener('click', () => move(1));
+
+  $('exportOne').addEventListener('click', exportOne);
+  $('exportZip').addEventListener('click', () => exportZip([state.preset]));
+  $('exportAll').addEventListener('click', () => exportZip(['phone', 'tab7', 'tab10', 'feature']));
+
+  window.addEventListener('resize', refresh);
+}
+
+// ---------- Gambar masuk: file, paste, drop ----------
+async function setImage(kind, file) {
+  if (!file || !file.type.startsWith('image/')) { setStatus('File harus berupa gambar.'); return; }
+  try {
+    const bmp = await createImageBitmap(file);
+    const s = cur();
+    if (kind === 'bg') { s.bgImg = bmp; s.bgName = file.name || 'dari clipboard'; }
+    else { s.phoneImg = bmp; s.phoneName = file.name || 'dari clipboard'; }
+    updateLabels(); refresh();
+  } catch (e) {
+    setStatus('Gagal membaca gambar. Coba file PNG atau JPEG.');
+  }
+}
+
+document.addEventListener('paste', e => {
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault();
+  setImage('phone', item.getAsFile());
+});
+
+const previewBox = $('preview');
+['dragenter', 'dragover'].forEach(ev => previewBox.addEventListener(ev, e => { e.preventDefault(); previewBox.classList.add('drop'); }));
+['dragleave', 'drop'].forEach(ev => previewBox.addEventListener(ev, e => { e.preventDefault(); previewBox.classList.remove('drop'); }));
+previewBox.addEventListener('drop', e => {
+  const f = e.dataTransfer && e.dataTransfer.files[0];
+  if (f) setImage(e.shiftKey ? 'bg' : 'phone', f);
+});
+
+// ---------- Geser screenshot di canvas ----------
+let dragging = false;
+canvas.addEventListener('pointerdown', e => {
+  if (!cur().phoneImg) return;
+  dragging = true;
+  canvas.setPointerCapture(e.pointerId);
+  canvas.classList.remove('grab'); canvas.classList.add('grabbing');
+});
+canvas.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const s = cur(), r = canvas.getBoundingClientRect();
+  s.offX = clamp(s.offX + e.movementX / r.width, -0.6, 0.6);
+  s.offY = clamp(s.offY + e.movementY / r.height, -0.6, 0.6);
+  $('imgOffX').value = s.offX * 100; $('imgOffY').value = s.offY * 100;
+  updateLabels(); refresh();
+});
+const endDrag = () => { dragging = false; canvas.classList.remove('grabbing'); refresh(); };
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+// ---------- Export ----------
+function setStatus(t) { $('status').textContent = t; }
+
+async function ensureFonts() {
+  try {
+    const f = FONTS[state.font].replace(/"/g, '');
+    await Promise.all([document.fonts.load(`700 38px "${f}"`), document.fonts.load(`400 20px "${f}"`)]);
+  } catch (e) { /* pakai fallback */ }
+}
+
+function renderBlob(s, key) {
+  const P = PRESETS[key];
+  const c = document.createElement('canvas');
+  c.width = P.w; c.height = P.h;
+  drawSlide(c.getContext('2d', { alpha: false }), s, P.w, P.h, P);
+  const jpeg = state.format === 'jpeg';
+  return new Promise(res => c.toBlob(res, jpeg ? 'image/jpeg' : 'image/png', 0.95));
+}
+
+const ext = () => (state.format === 'jpeg' ? 'jpg' : 'png');
+const slug = s => (s.title || 'slide').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'slide';
+const pad = n => String(n).padStart(2, '0');
+const mb = b => (b / 1024 / 1024).toFixed(2) + ' MB';
+
+function download(blob, name) {
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function exportOne() {
+  setStatus('Merender...');
+  await ensureFonts();
+  const blob = await renderBlob(cur(), state.preset);
+  if (!blob) { setStatus('Gagal merender gambar.'); return; }
+  download(blob, `${PRESETS[state.preset].label}-${pad(state.cur + 1)}-${slug(cur())}.${ext()}`);
+  setStatus(`Selesai, ${mb(blob.size)}.` + (blob.size > MAX_BYTES ? ' Peringatan: lebih dari 8 MB, Play Console akan menolak. Coba format JPEG.' : ''));
+}
+
+async function exportZip(keys) {
+  await ensureFonts();
+  const files = [], over = [];
+  const jobs = [];
+  keys.forEach(k => {
+    const P = PRESETS[k];
+    if (P.multi) state.slides.forEach((s, i) => jobs.push([k, s, i]));
+    else jobs.push([k, cur(), state.cur]);
+  });
+  for (let j = 0; j < jobs.length; j++) {
+    const [k, s, i] = jobs[j];
+    setStatus(`Merender ${j + 1} dari ${jobs.length}...`);
+    await new Promise(r => setTimeout(r, 0));
+    const blob = await renderBlob(s, k);
+    if (!blob) { setStatus('Gagal merender gambar.'); return; }
+    if (blob.size > MAX_BYTES) over.push(`${PRESETS[k].label}/${pad(i + 1)}`);
+    files.push({ name: `${PRESETS[k].label}/${pad(i + 1)}-${slug(s)}.${ext()}`, data: new Uint8Array(await blob.arrayBuffer()) });
+  }
+  download(makeZip(files), 'play-store-assets.zip');
+  setStatus(`ZIP berisi ${files.length} file.` + (over.length ? ` Peringatan: lebih dari 8 MB di ${over.join(', ')}.` : ''));
+}
+
+// ZIP tanpa kompresi (PNG sudah terkompres), tanpa library
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u8 => { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+
+function makeZip(files) {
+  const enc = new TextEncoder();
+  const chunks = [], cds = [];
+  let off = 0, cdSize = 0;
+  for (const f of files) {
+    const nm = enc.encode(f.name), crc = crc32(f.data), sz = f.data.length;
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
+    h.setUint16(12, 0x21, true); h.setUint32(14, crc, true); h.setUint32(18, sz, true); h.setUint32(22, sz, true); h.setUint16(26, nm.length, true);
+    chunks.push(h, nm, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint16(14, 0x21, true); c.setUint32(16, crc, true); c.setUint32(20, sz, true); c.setUint32(24, sz, true); c.setUint16(28, nm.length, true);
+    c.setUint32(42, off, true);
+    cds.push(c, nm);
+    cdSize += 46 + nm.length;
+    off += 30 + nm.length + sz;
+  }
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+  return new Blob([...chunks, ...cds, e], { type: 'application/zip' });
+}
+
+// ---------- Start ----------
+loadSaved();
+bindForm();
+pushToUI();
+renderAll();
+ensureFonts().then(refresh);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(refresh);
+})();
+</script>
+</body>
+</html>
