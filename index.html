@@ -18,7 +18,7 @@
   h1 { font-size: 18px; font-weight: 600; }
   .subtitle-tool { font-size: 12px; color: #5b6168; line-height: 1.4; }
   label { font-size: 12px; color: #4b5057; display: block; margin-bottom: 4px; }
-  input[type=text], textarea, select { width: 100%; border: 1px solid #d5d8dc; border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 13px; outline: none; background: #fff; }
+  input[type=text], input[type=number], textarea, select { width: 100%; border: 1px solid #d5d8dc; border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 13px; outline: none; background: #fff; }
   textarea { resize: vertical; min-height: 54px; }
   input:focus, textarea:focus, select:focus { border-color: #2563eb; }
   input[type=color] { width: 100%; height: 34px; border: 1px solid #d5d8dc; border-radius: 6px; padding: 2px; cursor: pointer; background: #fff; }
@@ -72,6 +72,17 @@
   <div class="panel">
     <h1>Screenshot Composer</h1>
     <p class="subtitle-tool">Buat set gambar store listing untuk Google Play Console, lalu export sebagai PNG atau ZIP.</p>
+
+    <div class="section-label">Project</div>
+    <div class="row2">
+      <button class="btn" id="saveProject" type="button">Simpan project</button>
+      <button class="btn" id="openProject" type="button">Buka project</button>
+    </div>
+    <button class="btn" id="importPng" type="button">Import PNG hasil export</button>
+    <input type="file" id="pngFiles" accept="image/png,image/jpeg" multiple hidden>
+    <input type="file" id="projectFile" accept=".json,application/json" hidden>
+    <p class="hint">File project (.json) menyimpan semua slide, pengaturan, dan gambar. Buka lagi kapan saja untuk mengubah sebagian saja. Belum punya file project? Pakai Import PNG hasil export (pilih semua file sekaligus).</p>
+    <p class="status" id="projectStatus" role="status"></p>
 
     <div class="section-label">Output</div>
     <div class="row2">
@@ -164,6 +175,14 @@
       <div class="field"><label for="bezel">Warna bezel</label><input type="color" id="bezel"></div>
     </div>
 
+    <div class="section-label">Grid helper</div>
+    <div class="check-row"><input type="checkbox" id="gridOn"><label for="gridOn">Tampilkan grid dan tempelkan screenshot</label></div>
+    <div class="row2">
+      <div class="field"><label for="gridCols">Kolom</label><input type="number" id="gridCols" min="1" max="24" step="1"></div>
+      <div class="field"><label for="gridRows">Baris</label><input type="number" id="gridRows" min="1" max="24" step="1"></div>
+    </div>
+    <p class="hint">Saat digeser di canvas, sisi atau tengah screenshot menempel ke garis terdekat. Tahan Shift untuk geser bebas. Grid tidak ikut ter-export.</p>
+
     <div class="section-label">Status bar dan system bar</div>
     <div class="check-row"><input type="checkbox" id="showStatus"><label for="showStatus">Tampilkan status bar (atas)</label></div>
     <div class="field">
@@ -235,11 +254,13 @@ const newSlide = (o = {}) => ({
   bgImg: null, phoneImg: null, bgName: '', phoneName: '',
   ...o
 });
-const state = { slides: [newSlide()], cur: 0, preset: 'phone', format: 'png', font: 'inter' };
+const state = { slides: [newSlide()], cur: 0, preset: 'phone', format: 'png', font: 'inter', grid: { on: false, cols: 6, rows: 12 } };
 
 const $ = id => document.getElementById(id);
 const cur = () => state.slides[state.cur];
 const preset = () => PRESETS[state.preset];
+
+const gridCount = (v, fallback) => { const n = Math.round(Number(v)); return n >= 1 ? Math.min(n, 24) : fallback; };
 
 function loadSaved() {
   try {
@@ -250,13 +271,14 @@ function loadSaved() {
     if (PRESETS[raw.preset]) state.preset = raw.preset;
     if (raw.format === 'jpeg' || raw.format === 'png') state.format = raw.format;
     if (FONTS[raw.font]) state.font = raw.font;
+    if (raw.grid) state.grid = { on: !!raw.grid.on, cols: gridCount(raw.grid.cols, 6), rows: gridCount(raw.grid.rows, 12) };
   } catch (e) { /* abaikan data rusak */ }
 }
 function save() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       slides: state.slides.map(({ bgImg, phoneImg, bgName, phoneName, ...rest }) => rest),
-      cur: state.cur, preset: state.preset, format: state.format, font: state.font
+      cur: state.cur, preset: state.preset, format: state.format, font: state.font, grid: state.grid
     }));
   } catch (e) { /* storage penuh atau diblokir */ }
 }
@@ -411,6 +433,27 @@ function layoutOf(ctx, s, W, H, P) {
   return { u, land, left, x, y, tf, sf, tl, sl, tH, gap, blockH, maxW, tLH, sLH };
 }
 
+// posisi dan lebar screenshot (termasuk bezel) di dalam slide
+function phoneBox(s, W, H, P, L, aspect) {
+  if (P.land) {
+    const iw = W * 0.34 * s.scale;
+    return { iw, ix: W * 0.72 - iw / 2 + s.offX * W, iy: H * 0.12 + s.offY * H };
+  }
+  let base = W * 0.72;
+  let baseY;
+  if (s.textPos === 'bottom') {
+    // layar penuh harus muat di atas blok teks
+    const avail = L.y - H * 0.03 - H * 0.07;
+    const f = s.frame ? (0.956 * aspect + 0.044) : aspect;
+    base = Math.min(base, avail / f);
+    baseY = H * 0.07;
+  } else {
+    baseY = Math.max(H * 0.26, L.y + L.blockH + H * 0.035);
+  }
+  const iw = base * s.scale;
+  return { iw, ix: (W - iw) / 2 + s.offX * W, iy: baseY + s.offY * H };
+}
+
 function drawSlide(ctx, s, W, H, P) {
   ctx.save();
   ctx.fillStyle = '#ffffff';
@@ -441,27 +484,7 @@ function drawSlide(ctx, s, W, H, P) {
   const img = s.phoneImg;
   if (img) {
     const aspect = img.height / img.width;
-    let iw, ix, iy;
-    if (!P.land) {
-      let base = W * 0.72;
-      let baseY;
-      if (s.textPos === 'bottom') {
-        // layar penuh harus muat di atas blok teks
-        const avail = L.y - H * 0.03 - H * 0.07;
-        const f = s.frame ? (0.956 * aspect + 0.044) : aspect;
-        base = Math.min(base, avail / f);
-        baseY = H * 0.07;
-      } else {
-        baseY = Math.max(H * 0.26, L.y + L.blockH + H * 0.035);
-      }
-      iw = base * s.scale;
-      ix = (W - iw) / 2 + s.offX * W;
-      iy = baseY + s.offY * H;
-    } else {
-      iw = W * 0.34 * s.scale;
-      ix = W * 0.72 - iw / 2 + s.offX * W;
-      iy = H * 0.12 + s.offY * H;
-    }
+    const { iw, ix, iy } = phoneBox(s, W, H, P, L, aspect);
     const bz = s.frame ? iw * 0.022 : 0;
     const r = (s.radius / 100) * iw;
     const sw = iw - 2 * bz, sh = sw * aspect, th = sh + 2 * bz;
@@ -521,10 +544,41 @@ function renderAll() {
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
   drawSlide(pctx, cur(), canvas.width, canvas.height, P);
+  if (state.grid.on) drawGrid(pctx, canvas.width, canvas.height, dpr);
   canvas.classList.toggle('grab', !!cur().phoneImg && !dragging);
   renderStrip();
   renderChecks();
   save();
+}
+
+function drawGrid(ctx, W, H, dpr) {
+  const { cols, rows } = state.grid;
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 1; i < cols; i++) { const x = Math.round(W * i / cols) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (let i = 1; i < rows; i++) { const y = Math.round(H * i / rows) + 0.5; ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  // dua lapis supaya terlihat di background terang maupun gelap
+  ctx.lineWidth = dpr * 2; ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.stroke();
+  ctx.lineWidth = dpr; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.stroke();
+  ctx.restore();
+}
+
+// geseran terkecil supaya salah satu titik acuan jatuh tepat di garis grid
+function snapDelta(points, size, count) {
+  const step = size / count;
+  return points.map(p => Math.round(p / step) * step - p).reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
+}
+
+function snapToGrid(s) {
+  const P = preset(), W = canvas.width, H = canvas.height, img = s.phoneImg;
+  const aspect = img.height / img.width;
+  const { iw, ix, iy } = phoneBox(s, W, H, P, layoutOf(measure, s, W, H, P), aspect);
+  const bz = s.frame ? iw * 0.022 : 0;
+  const th = (iw - 2 * bz) * aspect + 2 * bz;
+  // tengah dan bawah hanya dipakai kalau screenshot terlihat utuh
+  const ys = iy + th <= H ? [iy, iy + th / 2, iy + th] : [iy];
+  s.offX += snapDelta([ix, ix + iw / 2, ix + iw], W, state.grid.cols) / W;
+  s.offY += snapDelta(ys, H, state.grid.rows) / H;
 }
 
 function renderStrip() {
@@ -652,6 +706,9 @@ function pushToUI() {
   $('preset').value = state.preset;
   $('format').value = state.format;
   $('font').value = state.font;
+  $('gridOn').checked = state.grid.on;
+  $('gridCols').value = state.grid.cols;
+  $('gridRows').value = state.grid.rows;
   updateLabels();
 }
 
@@ -664,6 +721,11 @@ function bindForm() {
       refresh();
     });
   }
+  $('gridOn').addEventListener('change', e => { state.grid.on = e.target.checked; refresh(); });
+  [['gridCols', 'cols'], ['gridRows', 'rows']].forEach(([id, key]) => {
+    $(id).addEventListener('input', e => { state.grid[key] = gridCount(e.target.value, state.grid[key]); refresh(); });
+    $(id).addEventListener('change', e => { e.target.value = state.grid[key]; });
+  });
   $('preset').addEventListener('change', e => { state.preset = e.target.value; refresh(); });
   $('format').addEventListener('change', e => { state.format = e.target.value; refresh(); });
   $('font').addEventListener('change', e => { state.font = e.target.value; ensureFonts().then(refresh); refresh(); });
@@ -723,6 +785,12 @@ function bindForm() {
   $('exportZip').addEventListener('click', () => exportZip([state.preset]));
   $('exportAll').addEventListener('click', () => exportZip(['phone', 'tab7', 'tab10', 'feature']));
 
+  $('saveProject').addEventListener('click', saveProject);
+  $('importPng').addEventListener('click', () => $('pngFiles').click());
+  $('pngFiles').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) importPngs(files); });
+  $('openProject').addEventListener('click', () => $('projectFile').click());
+  $('projectFile').addEventListener('change', e => { if (e.target.files[0]) openProject(e.target.files[0]); e.target.value = ''; });
+
   window.addEventListener('resize', refresh);
 }
 
@@ -752,22 +820,30 @@ const previewBox = $('preview');
 ['dragleave', 'drop'].forEach(ev => previewBox.addEventListener(ev, e => { e.preventDefault(); previewBox.classList.remove('drop'); }));
 previewBox.addEventListener('drop', e => {
   const f = e.dataTransfer && e.dataTransfer.files[0];
-  if (f) setImage(e.shiftKey ? 'bg' : 'phone', f);
+  if (!f) return;
+  if (/\.json$/i.test(f.name)) openProject(f);
+  else setImage(e.shiftKey ? 'bg' : 'phone', f);
 });
 
 // ---------- Geser screenshot di canvas ----------
 let dragging = false;
+let dragStart = null;
 canvas.addEventListener('pointerdown', e => {
   if (!cur().phoneImg) return;
   dragging = true;
+  dragStart = { x: e.clientX, y: e.clientY, offX: cur().offX, offY: cur().offY };
   canvas.setPointerCapture(e.pointerId);
   canvas.classList.remove('grab'); canvas.classList.add('grabbing');
 });
 canvas.addEventListener('pointermove', e => {
   if (!dragging) return;
   const s = cur(), r = canvas.getBoundingClientRect();
-  s.offX = clamp(s.offX + e.movementX / r.width, -0.6, 0.6);
-  s.offY = clamp(s.offY + e.movementY / r.height, -0.6, 0.6);
+  s.offX = clamp(dragStart.offX + (e.clientX - dragStart.x) / r.width, -0.6, 0.6);
+  s.offY = clamp(dragStart.offY + (e.clientY - dragStart.y) / r.height, -0.6, 0.6);
+  if (state.grid.on && !e.shiftKey) {
+    snapToGrid(s);
+    s.offX = clamp(s.offX, -0.6, 0.6); s.offY = clamp(s.offY, -0.6, 0.6); // tetap dalam rentang slider
+  }
   $('imgOffX').value = s.offX * 100; $('imgOffY').value = s.offY * 100;
   updateLabels(); refresh();
 });
@@ -864,6 +940,193 @@ function makeZip(files) {
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
   e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
   return new Blob([...chunks, ...cds, e], { type: 'application/zip' });
+}
+
+// ---------- Simpan dan buka project ----------
+const PROJECT_APP = 'screenshot-composer';
+const setProjectStatus = t => { $('projectStatus').textContent = t; };
+
+function saveProject() {
+  // gambar disimpan sekali saja walaupun dipakai di banyak slide
+  const images = [], seen = new Map();
+  const ref = bmp => {
+    if (!bmp) return null;
+    if (!seen.has(bmp)) {
+      const c = document.createElement('canvas');
+      c.width = bmp.width; c.height = bmp.height;
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      seen.set(bmp, images.push(c.toDataURL('image/png')) - 1);
+    }
+    return seen.get(bmp);
+  };
+  const data = {
+    app: PROJECT_APP, version: 1,
+    cur: state.cur, preset: state.preset, format: state.format, font: state.font,
+    slides: state.slides.map(s => ({ ...s, bgImg: ref(s.bgImg), phoneImg: ref(s.phoneImg) })),
+    images
+  };
+  const d = new Date();
+  const name = `project-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${slug(state.slides[0])}.json`;
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), name);
+  setProjectStatus(`Project tersimpan: ${name}`);
+}
+
+// hanya ambil key yang dikenal dan tipenya cocok, sisanya pakai default
+function cleanSlide(raw) {
+  const out = newSlide();
+  for (const key of Object.keys(out)) {
+    if (key === 'bgImg' || key === 'phoneImg') continue;
+    const v = raw ? raw[key] : undefined;
+    if (typeof v === typeof out[key] && (typeof v !== 'number' || Number.isFinite(v))) out[key] = v;
+  }
+  return out;
+}
+
+async function openProject(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || data.app !== PROJECT_APP || !Array.isArray(data.slides) || !data.slides.length) {
+      setProjectStatus('File ini bukan project Screenshot Composer.');
+      return;
+    }
+    const images = await Promise.all((Array.isArray(data.images) ? data.images : []).map(async url => {
+      if (typeof url !== 'string' || !url.startsWith('data:image/')) throw new Error('gambar tidak valid');
+      return createImageBitmap(await (await fetch(url)).blob());
+    }));
+    const slides = data.slides.slice(0, 8).map(raw => {
+      const s = cleanSlide(raw);
+      s.bgImg = images[raw && raw.bgImg] || null;
+      s.phoneImg = images[raw && raw.phoneImg] || null;
+      return s;
+    });
+    const hasWork = state.slides.length > 1 || state.slides.some(s => s.bgImg || s.phoneImg);
+    if (hasWork && !confirm('Buka project ini? Slide yang sedang dikerjakan akan diganti.')) return;
+
+    state.slides = slides;
+    state.cur = clamp(Math.trunc(Number(data.cur) || 0), 0, slides.length - 1);
+    if (Object.hasOwn(PRESETS, data.preset)) state.preset = data.preset;
+    if (data.format === 'png' || data.format === 'jpeg') state.format = data.format;
+    if (Object.hasOwn(FONTS, data.font)) state.font = data.font;
+    pushToUI(); refresh();
+    ensureFonts().then(refresh);
+    setProjectStatus(`Project dibuka: ${slides.length} slide.`);
+  } catch (e) {
+    setProjectStatus('Gagal membuka project. File mungkin rusak.');
+  }
+}
+
+// ---------- Import PNG hasil export ----------
+// Memotong kembali screenshot dari gambar yang sudah di-export.
+// Dengan bezel, posisinya dideteksi dari piksel, jadi tidak tergantung judul atau ukuran teks.
+// warna bezel dibaca dari tepi tajam pertama (kiri) pada baris bawah gambar
+function detectBezel(x, W, H) {
+  const d = x.getImageData(0, Math.round(H * 0.8), W, 1).data;
+  for (let i = 4; i < (W - 4) * 4; i += 4) {
+    if (Math.abs(d[i] - d[i - 4]) + Math.abs(d[i + 1] - d[i - 3]) + Math.abs(d[i + 2] - d[i - 2]) > 24) {
+      return '#' + [0, 1, 2].map(k => d[i + 12 + k].toString(16).padStart(2, '0')).join('');
+    }
+  }
+  return null;
+}
+
+function findFrame(x, W, H, s, color) {
+  const bezel = hex2rgb(color);
+  const isBezel = (d, i) => Math.abs(d[i * 4] - bezel[0]) + Math.abs(d[i * 4 + 1] - bezel[1]) + Math.abs(d[i * 4 + 2] - bezel[2]) < 30;
+  for (const t of [0.8, 0.7, 0.9, 0.6, 0.5]) {
+    const y = Math.round(H * t);
+    const row = x.getImageData(0, y, W, 1).data;
+    let l = 0, r = W - 1;
+    while (l < W && !isBezel(row, l)) l++;
+    while (r > l && !isBezel(row, r)) r--;
+    const iw = r - l + 1, bz = iw * 0.022;
+    if (iw < W * 0.15) continue;
+    let left = 0, right = 0;
+    while (isBezel(row, l + left)) left++;
+    while (isBezel(row, r - right)) right++;
+    if (Math.abs(left - bz) > 4 || Math.abs(right - bz) > 4) continue;
+
+    // telusuri bezel kiri ke atas dan ke bawah sampai sudut membulatnya
+    const col = x.getImageData(Math.round(l + bz / 2), 0, 1, H).data;
+    let top = y, bottom = y;
+    while (top > 0 && isBezel(col, top - 1)) top--;
+    while (bottom < H - 1 && isBezel(col, bottom + 1)) bottom++;
+    const R = (s.radius / 100) * iw + bz;
+    const k = R > bz ? R - Math.sqrt(R * R - (R - bz / 2) ** 2) : 0;
+    return {
+      sx: l + left, sw: iw - left - right,
+      sy: Math.round(top - k + bz),
+      bottom: bottom >= H - 2 ? H : Math.round(bottom + 1 + k - bz),
+      bezel: color
+    };
+  }
+  return null;
+}
+
+function extractShot(bmp, s, P) {
+  const W = bmp.width, H = bmp.height;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const x = c.getContext('2d', { alpha: false, willReadFrequently: true });
+  x.drawImage(bmp, 0, 0);
+
+  let box = null;
+  if (s.frame) {
+    // coba warna bezel slide dulu, kalau tidak cocok baca dari gambarnya
+    box = findFrame(x, W, H, s, s.bezel);
+    const detected = box ? null : detectBezel(x, W, H);
+    if (detected) box = findFrame(x, W, H, s, detected);
+  }
+  // tanpa bezel: hitung dari layout slide (tidak bisa untuk teks di bawah)
+  if (!s.frame && (P.land || s.textPos !== 'bottom')) {
+    const { iw, ix, iy } = phoneBox(s, W, H, P, layoutOf(x, s, W, H, P), 1);
+    box = { sx: Math.round(ix), sy: Math.round(iy), sw: Math.round(iw), bottom: H };
+  }
+  if (!box) return null;
+  const { sx, sy, sw, bottom } = box;
+  const sh = bottom - sy;
+  if (sx < 0 || sy < 0 || sx + sw > W || sh <= 0) return null;
+
+  // bagian yang terpotong tepi gambar diisi dengan perpanjangan baris terakhir
+  const pad = bottom === H ? Math.round(sw * 0.6) : 0;
+  const out = document.createElement('canvas');
+  out.width = sw; out.height = sh + pad;
+  const o = out.getContext('2d');
+  o.drawImage(c, sx, sy, sw, sh, 0, 0, sw, sh);
+  if (pad) o.drawImage(c, sx, bottom - 1, sw, 1, 0, sh, sw, pad);
+  return { image: out, bezel: box.bezel };
+}
+
+async function importPngs(files) {
+  await ensureFonts();
+  const list = [...files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const done = [], failed = [];
+  for (const [n, file] of list.entries()) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const key = Object.keys(PRESETS).find(k => PRESETS[k].w === bmp.width && PRESETS[k].h === bmp.height);
+      // nomor di depan nama file (01-, 02-, ...) menentukan slide tujuan
+      const num = parseInt(file.name, 10);
+      const i = num >= 1 && num <= 8 ? num - 1 : n;
+      if (!key || i > 7) { failed.push(file.name); continue; }
+      while (state.slides.length <= i) state.slides.push({ ...cur(), phoneImg: null, phoneName: '' });
+      const s = state.slides[i];
+      const shot = extractShot(bmp, s, PRESETS[key]);
+      if (!shot) { failed.push(file.name); continue; }
+      s.phoneImg = await createImageBitmap(shot.image);
+      if (shot.bezel) s.bezel = shot.bezel;
+      s.phoneName = file.name;
+      // status bar sudah sesuai hasil export, jangan dihapus dua kali
+      s.showStatus = true; s.showNav = true;
+      state.preset = key;
+      done.push(i);
+    } catch (e) {
+      failed.push(file.name);
+    }
+  }
+  if (done.length) state.cur = Math.min(...done);
+  pushToUI(); refresh();
+  setProjectStatus(`${done.length} screenshot dipasang.` +
+    (failed.length ? ` Gagal: ${failed.join(', ')} (ukuran gambar tidak cocok atau bingkainya tidak terdeteksi).` : ' Cek preview, lalu klik Simpan project.'));
 }
 
 // ---------- Start ----------
